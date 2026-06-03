@@ -14,7 +14,13 @@ export const categoryParamsSchema = z.object({
 });
 
 export const createCategorySchema = z.object({
-    name: z.string({
-        required_error: "Name is required"
-    }).min(3, { message: "Name must be at least 3 characters long" })
+    title: z.string({
+        required_error: "Title is required"
+    }).min(3, { message: "Title must be at least 3 characters long" })
+});
+
+export const updateCategorySchema = z.object({
+    title: z.string({
+        required_error: "Title is required"
+    }).min(3, { message: "Title must be at least 3 characters long" })
 });

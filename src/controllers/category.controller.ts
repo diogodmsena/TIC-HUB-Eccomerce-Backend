@@ -1,97 +1,72 @@
 import type { Request, Response, NextFunction } from "express";
-import { randomUUID } from "crypto";
-import { categories } from "../data/mock.data.js";
-import { AppError } from "../middlewares/error.middleware.js";
+import type { CategoryService } from "../services/category.service.js";
+import {
+    categoryQueryPaginationSchema,
+    categoryParamsSchema,
+    createCategorySchema,
+    updateCategorySchema
+} from "../schemas/category.schema.js";
+import { CategoryResponseDto } from "../dtos/category.dto.js";
 
-// GET /category - Listagem com Paginação Segura
-export const getCategories = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { page = 1, size = 10 } = req.query as any;
+export class CategoryController {
+    constructor(private readonly categoryService: CategoryService) {}
 
-        const startIndex = (page - 1) * size;
-        const endIndex = page * size;
-
-        const paginatedCategories = categories.slice(startIndex, endIndex);
-
-        res.json({
-            data: paginatedCategories,
-            page,
-            size,
-            total: categories.length
-        });
-    } catch (error) {
-        next(error);
-    }
-};
-
-// GET /category/:id - Consulta Específica de Categoria
-export const getCategoryById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { id } = req.params;
-        const category = categories.find((c) => c.id === id);
-
-        if (!category) {
-            throw new AppError(404, "Category not found");
+    getAllCategories = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const query = categoryQueryPaginationSchema.parse(req.query);
+            const result = await this.categoryService.getAll(query.page, query.size);
+            
+            // "data, total, page, size soltos" - Conforme solicitado
+            const data = result.data.map(CategoryResponseDto.create);
+            res.json({
+                data,
+                total: result.total,
+                page: query.page,
+                size: query.size
+            });
+        } catch (error) {
+            next(error);
         }
+    };
 
-        res.json(category);
-    } catch (error) {
-        next(error);
-    }
-};
-
-// POST /category - Criação de Categoria
-export const createCategory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { name } = req.body;
-
-        const newCategory = {
-            id: randomUUID(),
-            title: name
-        };
-
-        categories.push(newCategory);
-
-        res.status(201).json(newCategory);
-    } catch (error) {
-        next(error);
-    }
-};
-
-// PUT /category/:id - Atualização de Categoria
-export const updateCategory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { id } = req.params;
-        const { name } = req.body;
-
-        const categoryIndex = categories.findIndex((c) => c.id === id);
-
-        if (categoryIndex === -1) {
-            throw new AppError(404, "Category not found");
+    getCategoryById = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const params = categoryParamsSchema.parse(req.params);
+            const category = await this.categoryService.getById(params.id);
+            res.json(CategoryResponseDto.create(category));
+        } catch (error) {
+            next(error);
         }
+    };
 
-        categories[categoryIndex]!.title = name;
-
-        res.json(categories[categoryIndex]);
-    } catch (error) {
-        next(error);
-    }
-};
-
-// DELETE /category/:id - Deleção Segura
-export const deleteCategory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { id } = req.params;
-        const categoryIndex = categories.findIndex((c) => c.id === id);
-
-        if (categoryIndex === -1) {
-            throw new AppError(404, "Category not found");
+    createCategory = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const body = createCategorySchema.parse(req.body);
+            const newCategory = await this.categoryService.create(body.title);
+            res.status(201).json(CategoryResponseDto.create(newCategory));
+        } catch (error) {
+            next(error);
         }
+    };
 
-        categories.splice(categoryIndex, 1);
+    updateCategory = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const params = categoryParamsSchema.parse(req.params);
+            const body = updateCategorySchema.parse(req.body);
+            const updatedCategory = await this.categoryService.update(params.id, body.title);
+            res.json(CategoryResponseDto.create(updatedCategory));
+        } catch (error) {
+            next(error);
+        }
+    };
 
-        res.status(204).send();
-    } catch (error) {
-        next(error);
-    }
-};
+    deleteCategory = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const params = categoryParamsSchema.parse(req.params);
+            await this.categoryService.delete(params.id);
+            res.status(204).send();
+        } catch (error) {
+            next(error);
+        }
+    };
+}

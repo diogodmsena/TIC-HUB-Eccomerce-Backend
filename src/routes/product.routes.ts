@@ -1,45 +1,25 @@
 import { Router } from "express";
-import {
-    getProducts,
-    getProductById,
-    createProduct,
-    deleteProduct
-} from "../controllers/product.controller.js";
-import { validateData } from "../middlewares/validateData.js";
-import {
-    productQuerySchema,
-    productParamsSchema,
-    createProductSchema
-} from "../schemas/product.schema.js";
+import { ProductController } from "../controllers/product.controller.js";
+import { ProductService } from "../services/product.service.js";
+import { ProductRepository } from "../repositories/product.repository.js";
+import { categoryRepository } from "./category.routes.js";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
+import { authorize } from "../middlewares/authorize.middleware.js";
 
 const productRouter = Router();
 
-// GET /products - Listagem Geral com filtro por categoria (UUID)
-productRouter.get(
-    "/",
-    validateData(productQuerySchema, "query"),
-    getProducts
-);
+// Injeção de dependências
+const productRepository = new ProductRepository();
+const productService = new ProductService(productRepository, categoryRepository);
+const productController = new ProductController(productService);
 
-// GET /products/:id - Consulta Específica (UUID)
-productRouter.get(
-    "/:id",
-    validateData(productParamsSchema, "params"),
-    getProductById
-);
+// Rotas públicas (GET)
+productRouter.get("/", productController.getAllProducts);
+productRouter.get("/:id", productController.getProductById);
 
-// POST /products - Criação de Produto (Zod validated)
-productRouter.post(
-    "/",
-    validateData(createProductSchema, "body"),
-    createProduct
-);
-
-// DELETE /products/:id - Deleção Segura (UUID)
-productRouter.delete(
-    "/:id",
-    validateData(productParamsSchema, "params"),
-    deleteProduct
-);
+// Rotas protegidas (POST, PUT, DELETE) - exigem autenticação e autorização de admin
+productRouter.post("/", authMiddleware, authorize("admin"), productController.createProduct);
+productRouter.put("/:id", authMiddleware, authorize("admin"), productController.updateProduct);
+productRouter.delete("/:id", authMiddleware, authorize("admin"), productController.deleteProduct);
 
 export default productRouter;

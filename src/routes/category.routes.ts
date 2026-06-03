@@ -1,54 +1,25 @@
 import { Router } from "express";
-import {
-    getCategories,
-    getCategoryById,
-    createCategory,
-    updateCategory,
-    deleteCategory
-} from "../controllers/category.controller.js";
-import { validateData } from "../middlewares/validateData.js";
-import {
-    categoryQueryPaginationSchema,
-    categoryParamsSchema,
-    createCategorySchema
-} from "../schemas/category.schema.js";
+import { CategoryController } from "../controllers/category.controller.js";
+import { CategoryService } from "../services/category.service.js";
+import { CategoryRepository } from "../repositories/category.repository.js";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
+import { authorize } from "../middlewares/authorize.middleware.js";
 
 const categoryRouter = Router();
 
-// GET /category - Listagem com Paginação Segura
-categoryRouter.get(
-    "/",
-    validateData(categoryQueryPaginationSchema, "query"),
-    getCategories
-);
+// Injeção de dependências
+const categoryRepository = new CategoryRepository();
+const categoryService = new CategoryService(categoryRepository);
+const categoryController = new CategoryController(categoryService);
 
-// GET /category/:id - Consulta Específica de Categoria com Validação de ID UUID
-categoryRouter.get(
-    "/:id",
-    validateData(categoryParamsSchema, "params"),
-    getCategoryById
-);
+// Rotas públicas (GET)
+categoryRouter.get("/", categoryController.getAllCategories);
+categoryRouter.get("/:id", categoryController.getCategoryById);
 
-// POST /category - Criação Estrita de Categoria
-categoryRouter.post(
-    "/",
-    validateData(createCategorySchema, "body"),
-    createCategory
-);
-
-// PUT /category/:id - Atualização de Categoria com Validação Completa (ID e Body)
-categoryRouter.put(
-    "/:id",
-    validateData(categoryParamsSchema, "params"),
-    validateData(createCategorySchema, "body"),
-    updateCategory
-);
-
-// DELETE /category/:id - Deleção Segura
-categoryRouter.delete(
-    "/:id",
-    validateData(categoryParamsSchema, "params"),
-    deleteCategory
-);
+// Rotas protegidas (POST, PUT, DELETE) - exigem autenticação e autorização de admin
+categoryRouter.post("/", authMiddleware, authorize("admin"), categoryController.createCategory);
+categoryRouter.put("/:id", authMiddleware, authorize("admin"), categoryController.updateCategory);
+categoryRouter.delete("/:id", authMiddleware, authorize("admin"), categoryController.deleteCategory);
 
 export default categoryRouter;
+export { categoryRepository }; // Para reuso na injeção do Product

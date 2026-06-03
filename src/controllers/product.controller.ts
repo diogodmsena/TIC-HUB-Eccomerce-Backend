@@ -1,82 +1,78 @@
 import type { Request, Response, NextFunction } from "express";
-import { randomUUID } from "crypto";
-import { products, categories } from "../data/mock.data.js";
-import { AppError } from "../middlewares/error.middleware.js";
+import type { ProductService } from "../services/product.service.js";
+import {
+    productQueryPaginationSchema,
+    productParamsSchema,
+    createProductSchema,
+    updateProductSchema
+} from "../schemas/product.schema.js";
+import { ProductListDto, ProductResponseDto } from "../dtos/product.dto.js";
 
-// GET /products - Listagem com Filtros
-export const getProducts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { category } = req.query as any;
+export class ProductController {
+    constructor(private readonly productService: ProductService) {}
 
-        if (category) {
-            const filteredProducts = products.filter((p) => p.category.id === category);
-            res.json(filteredProducts);
-            return;
+    getAllProducts = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const query = productQueryPaginationSchema.parse(req.query);
+            const result = await this.productService.getAll(query.page, query.size);
+            
+            // "data, total, page, size soltos" ou via DTO conforme solicitado
+            const response = ProductListDto.create(result.data, result.total, query.page, query.size);
+            res.json(response);
+        } catch (error) {
+            next(error);
         }
+    };
 
-        res.json(products);
-    } catch (error) {
-        next(error);
-    }
-};
-
-// GET /products/:id - Consulta Específica de Produto
-export const getProductById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { id } = req.params;
-        const product = products.find((p) => p.id === id);
-
-        if (!product) {
-            throw new AppError(404, "Product not found");
+    getProductById = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const params = productParamsSchema.parse(req.params);
+            const product = await this.productService.getById(params.id);
+            res.json(ProductResponseDto.create(product));
+        } catch (error) {
+            next(error);
         }
+    };
 
-        res.json(product);
-    } catch (error) {
-        next(error);
-    }
-};
-
-// POST /products - Criação de Produto (com Associação de Categoria por UUID)
-export const createProduct = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { name, price, categoryId, imageUrl } = req.body;
-
-        // Verify if category exists
-        const category = categories.find((c) => c.id === categoryId);
-        if (!category) {
-            throw new AppError(400, `Category with ID ${categoryId} does not exist`);
+    createProduct = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const body = createProductSchema.parse(req.body);
+            const newProduct = await this.productService.create(
+                body.name,
+                body.price,
+                body.stock,
+                body.categoryId
+            );
+            res.status(201).json(ProductResponseDto.create(newProduct));
+        } catch (error) {
+            next(error);
         }
+    };
 
-        const newProduct = {
-            id: randomUUID(),
-            name,
-            price,
-            category,
-            imageUrl: imageUrl || `https://example.com/${name.toLowerCase()}.jpg`
-        };
-
-        products.push(newProduct);
-
-        res.status(201).json(newProduct);
-    } catch (error) {
-        next(error);
-    }
-};
-
-// DELETE /products/:id - Deleção Segura
-export const deleteProduct = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const { id } = req.params;
-        const productIndex = products.findIndex((p) => p.id === id);
-
-        if (productIndex === -1) {
-            throw new AppError(404, "Product not found");
+    updateProduct = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const params = productParamsSchema.parse(req.params);
+            const body = updateProductSchema.parse(req.body);
+            const updatedProduct = await this.productService.update(
+                params.id,
+                body.name,
+                body.price,
+                body.stock,
+                body.categoryId
+            );
+            res.json(ProductResponseDto.create(updatedProduct));
+        } catch (error) {
+            next(error);
         }
+    };
 
-        products.splice(productIndex, 1);
-
-        res.status(204).send();
-    } catch (error) {
-        next(error);
-    }
-};
+    deleteProduct = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const params = productParamsSchema.parse(req.params);
+            await this.productService.delete(params.id);
+            res.status(204).send();
+        } catch (error) {
+            next(error);
+        }
+    };
+}
